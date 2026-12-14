@@ -303,3 +303,27 @@ body,
   .btn,.pill,.project-card,.drawer,.bar-fill{ transition:none!important; animation:none!important; }
   .btn:hover,.project-card:hover{ transform:none; }
 }
+
+/* More see-through hero background with a shadowy blue vignette */
+.hero-overlay {
+  background:
+    radial-gradient(circle at 72% 42%, rgba(8, 81, 156, 0.12) 0%, rgba(4, 28, 62, 0.66) 100%),
+    linear-gradient(
+      100deg,
+      rgba(5, 36, 76, 0.74) 0%,
+      rgba(8, 64, 128, 0.52) 52%,
+      rgba(22, 92, 156, 0.36) 100%
+    );
+  box-shadow: inset 0 0 90px rgba(3, 22, 48, 0.55);
+}
+
+/* Keep headline and subtitle crisp over the clearer background photo */
+.hero-copy h1,
+.hero-lead {
+  text-shadow: 0 2px 16px rgba(3, 22, 48, 0.65);
+}
+
+/* Slightly more see-through frosted glass on the right summary card */
+.hero-summary-card {
+  background: rgba(6, 48, 96, 0.58);
+}
