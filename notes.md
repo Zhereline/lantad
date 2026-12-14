@@ -1,1 +1,0 @@
-#Lantad Project Notes
