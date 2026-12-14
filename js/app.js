@@ -47,6 +47,14 @@ function showToast(message) {
   showToast._timer = setTimeout(() => toast.classList.add("hidden"), 2600);
 }
 
+function getProjectImage(project) {
+  if (project && project.image) return project.image;
+  const city = String(project?.city || "").toLowerCase();
+  return city.includes("quezon")
+    ? "./Quezon-Memorial-Circle-1.jpg"
+    : "./Pasig%20City%20Photo.jpg";
+}
+
 // Normalize records from data/land_projects.json or Admin edits
 function normalizeProject(raw, index) {
   const area = Number(raw.area_sqm ?? raw.area ?? raw.lot_area ?? 1000) || 1000;
@@ -80,6 +88,7 @@ function normalizeProject(raw, index) {
     area,
     marketRate,
     declared,
+    image: raw.image || "",
     sources,
   };
 }
@@ -132,7 +141,7 @@ function showView(viewName) {
     setTimeout(() => {
       if (STATE.map) STATE.map.invalidateSize();
       renderExplorer(true);
-    }, 60);
+    }, 80);
   } else if (viewName === "admin") {
     renderAdminTable();
   }
@@ -197,19 +206,32 @@ function updateWelcomeKPIs() {
     else flaggedCount++;
   });
 
-  document.getElementById("kpi-total").textContent = total;
-  document.getElementById("kpi-normal").textContent = normalCount;
-  document.getElementById("kpi-flagged").textContent = flaggedCount;
-  document.getElementById("kpi-value").textContent = formatPHP(totalDeclared);
+  const elTotal = document.getElementById("kpi-total");
+  const elNormal = document.getElementById("kpi-normal");
+  const elFlagged = document.getElementById("kpi-flagged");
+  const elValue = document.getElementById("kpi-value");
+
+  if (elTotal) elTotal.textContent = total;
+  if (elNormal) elNormal.textContent = normalCount;
+  if (elFlagged) elFlagged.textContent = flaggedCount;
+  if (elValue) elValue.textContent = formatPHP(totalDeclared);
+}
+
+function syncCheckStatusPill() {
+  const pill = document.getElementById("check-status-pill");
+  if (!pill) return;
+  if (STATE.isChecked) {
+    pill.textContent = "Checked (0.5× – 2.0×)";
+    pill.classList.add("checked");
+  } else {
+    pill.textContent = "Unchecked";
+    pill.classList.remove("checked");
+  }
 }
 
 function runPriceCheck(notify = false) {
   STATE.isChecked = true;
-  const pill = document.getElementById("check-status-pill");
-  if (pill) {
-    pill.textContent = "Checked (0.5× – 2.0×)";
-    pill.classList.add("checked");
-  }
+  syncCheckStatusPill();
 
   updateWelcomeKPIs();
   renderExplorer(false);
@@ -235,6 +257,10 @@ function initMap() {
   STATE.map = L.map("map", {
     center: [14.605, 121.085],
     zoom: 12,
+    dragging: true,
+    touchZoom: true,
+    scrollWheelZoom: true,
+    tap: false,
   });
 
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -245,6 +271,12 @@ function initMap() {
 
   STATE.markersLayer = L.layerGroup().addTo(STATE.map);
 }
+
+window.addEventListener("resize", () => {
+  if (STATE.map) {
+    setTimeout(() => STATE.map.invalidateSize(), 120);
+  }
+});
 
 function setCityFilter(city) {
   STATE.cityFilter = city;
@@ -258,11 +290,7 @@ function setStatusFilter(status) {
   STATE.statusFilter = status;
   if (status !== "All" && !STATE.isChecked) {
     STATE.isChecked = true;
-    const pill = document.getElementById("check-status-pill");
-    if (pill) {
-      pill.textContent = "Checked (0.5× – 2.0×)";
-      pill.classList.add("checked");
-    }
+    syncCheckStatusPill();
   }
   document.querySelectorAll(".status-pills .pill").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.status === status);
@@ -285,6 +313,7 @@ function getFilteredProjects() {
     }
     return true;
   });
+
   const r = (p) => evaluateProject(p).ratio;
   const sorts = {
     "ratio-desc": (a, b) => r(b) - r(a),
@@ -295,13 +324,22 @@ function getFilteredProjects() {
   return list.sort(sorts[STATE.sort] || sorts["ratio-desc"]);
 }
 
-function setSort(v) { STATE.sort = v; renderExplorer(false); }
+function setSort(v) {
+  STATE.sort = v;
+  renderExplorer(false);
+}
 
 function resetFilters() {
-  const s = document.getElementById("search-input"); if (s) s.value = "";
-  STATE.statusFilter = "All"; STATE.cityFilter = "All";
-  document.querySelectorAll(".status-pills .pill").forEach((b) => b.classList.toggle("active", b.dataset.status === "All"));
-  document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.city === "All"));
+  const s = document.getElementById("search-input");
+  if (s) s.value = "";
+  STATE.statusFilter = "All";
+  STATE.cityFilter = "All";
+  document
+    .querySelectorAll(".status-pills .pill")
+    .forEach((b) => b.classList.toggle("active", b.dataset.status === "All"));
+  document
+    .querySelectorAll(".seg-btn")
+    .forEach((b) => b.classList.toggle("active", b.dataset.city === "All"));
   renderExplorer(true);
 }
 
@@ -325,6 +363,7 @@ function renderExplorer(fitBounds = false) {
 
   filtered.forEach((p) => {
     const evalRes = evaluateProject(p);
+    const isSelected = STATE.selectedId === p.id;
     const badgeClass = !STATE.isChecked
       ? "tag-neutral"
       : evalRes.isNormal
@@ -333,9 +372,9 @@ function renderExplorer(fitBounds = false) {
 
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `project-card ${STATE.selectedId === p.id ? "active" : ""}`;
+    card.className = `project-card ${isSelected ? "active" : ""}`;
     card.dataset.state = evalRes.isNormal ? "ok" : "flag";
-    card.setAttribute("aria-pressed", String(STATE.selectedId === p.id));
+    card.setAttribute("aria-pressed", String(isSelected));
     card.innerHTML = `
       <div class="card-top">
         <span class="mono" style="font-size:11px;opacity:0.7;">${escapeHtml(p.id)}</span>
@@ -352,15 +391,26 @@ function renderExplorer(fitBounds = false) {
     if (STATE.map && STATE.markersLayer) {
       const color = !STATE.isChecked ? "#6BAED6" : evalRes.isNormal ? "#059669" : "#DC2626";
       const marker = L.circleMarker([p.lat, p.lng], {
-        radius: STATE.selectedId === p.id ? 11 : 8,
+        radius: isSelected ? 17 : 8,
         fillColor: color,
-        color: "#FFFFFF",
-        weight: 2.5,
+        color: isSelected ? "#08519C" : "#FFFFFF",
+        weight: isSelected ? 4.5 : 2.5,
         opacity: 1,
-        fillOpacity: 0.92,
+        fillOpacity: 0.95,
       }).addTo(STATE.markersLayer);
 
-      marker.bindTooltip(`${p.title} (${formatPHP(p.declared)})`, { direction: "top" });
+      if (isSelected) marker.bringToFront();
+
+      const imgSrc = escapeHtml(getProjectImage(p));
+      marker.bindTooltip(
+        `<div class="pin-tooltip-card">
+          <img class="pin-tooltip-img" src="${imgSrc}" alt="${escapeHtml(p.title)}" onerror="this.style.display='none'" />
+          <strong style="display:block;font-size:12.5px;line-height:1.3;">${escapeHtml(p.title)}</strong>
+          <span style="display:block;font-size:11.5px;opacity:0.85;">${escapeHtml(p.barangay)}, ${escapeHtml(p.city)}</span>
+          <span style="display:block;font-weight:700;margin-top:2px;">${formatPHP(p.declared)}</span>
+        </div>`,
+        { direction: "top", offset: [0, -10] }
+      );
       marker.on("click", () => openDrawer(p));
       bounds.push([p.lat, p.lng]);
     }
@@ -371,12 +421,45 @@ function renderExplorer(fitBounds = false) {
   }
 }
 
+function ensureDrawerPhotoElement() {
+  let wrap = document.getElementById("drawer-photo-wrap");
+  if (!wrap) {
+    const content = document.querySelector("#inspection-drawer .drawer-content");
+    const alertEl = document.getElementById("drawer-alert");
+    if (content) {
+      wrap = document.createElement("div");
+      wrap.id = "drawer-photo-wrap";
+      wrap.className = "drawer-photo-wrap";
+      wrap.innerHTML = `
+        <img id="drawer-photo" src="./Pasig%20City%20Photo.jpg" alt="Land parcel site preview" onerror="this.style.display='none'" />
+        <div id="drawer-photo-caption" class="drawer-photo-caption">Site reference preview</div>
+      `;
+      if (alertEl) content.insertBefore(wrap, alertEl);
+      else content.prepend(wrap);
+    }
+  }
+  return {
+    photoEl: document.getElementById("drawer-photo"),
+    captionEl: document.getElementById("drawer-photo-caption"),
+  };
+}
+
 function openDrawer(project) {
   STATE.selectedId = project.id;
   const evalRes = evaluateProject(project);
 
   document.getElementById("drawer-city").textContent = project.city;
   document.getElementById("drawer-title").textContent = project.title;
+
+  const { photoEl, captionEl } = ensureDrawerPhotoElement();
+  if (photoEl) {
+    photoEl.style.display = "block";
+    photoEl.src = getProjectImage(project);
+    photoEl.alt = `${project.title} (${project.barangay}, ${project.city})`;
+  }
+  if (captionEl) {
+    captionEl.textContent = `${project.barangay}, ${project.city} • ${numFormatter.format(project.area)} sq m parcel`;
+  }
 
   const alertEl = document.getElementById("drawer-alert");
   if (!STATE.isChecked) {
@@ -420,10 +503,19 @@ function openDrawer(project) {
     sourcesEl.innerHTML = `<li>Public Procurement / Land Registry Record (${escapeHtml(project.id)})</li>`;
   }
 
-  document.getElementById("inspection-drawer").classList.remove("hidden");
+  const drawerEl = document.getElementById("inspection-drawer");
+  drawerEl.classList.remove("hidden");
 
   if (STATE.map) {
-    STATE.map.flyTo([project.lat, project.lng], Math.max(STATE.map.getZoom(), 14), { duration: 0.6 });
+    const targetZoom = Math.max(STATE.map.getZoom(), 15);
+    STATE.map.setView([project.lat, project.lng], targetZoom, { animate: false });
+    if (window.innerWidth > 900) {
+      const drawerWidth = drawerEl.offsetWidth || 450;
+      STATE.map.panBy([Math.round(drawerWidth / 2), 0], { animate: true });
+    } else {
+      const drawerHeight = drawerEl.offsetHeight || 260;
+      STATE.map.panBy([0, Math.round(drawerHeight / 3)], { animate: true });
+    }
   }
   renderExplorer(false);
 }
@@ -520,6 +612,7 @@ function saveProjectForm(event) {
   event.preventDefault();
   const existingId = document.getElementById("form-id").value;
   const sourceVal = document.getElementById("form-source").value.trim();
+  const existing = existingId ? STATE.projects.find((p) => p.id === existingId) : null;
 
   const record = {
     id: existingId || `LNT-${Date.now().toString(36).toUpperCase()}`,
@@ -531,6 +624,7 @@ function saveProjectForm(event) {
     area: Number(document.getElementById("form-area").value),
     marketRate: Number(document.getElementById("form-market-rate").value),
     declared: Number(document.getElementById("form-declared").value),
+    image: existing?.image || "",
     sources: sourceVal ? [sourceVal] : [],
   };
 
@@ -637,6 +731,7 @@ async function loadBaseData() {
 async function init() {
   await loadBaseData();
   updateAuthButtons();
+  syncCheckStatusPill();
   updateWelcomeKPIs();
 }
 
@@ -652,7 +747,7 @@ function copyProjectLink() {
 }
 
 function exportCSV() {
-  const rows = [["ID","Title","City","Barangay","Area sqm","Market rate/sqm","Declared price","Ratio","Status"]];
+  const rows = [["ID", "Title", "City", "Barangay", "Area sqm", "Market rate/sqm", "Declared price", "Ratio", "Status"]];
   getFilteredProjects().forEach((p) => {
     const e = evaluateProject(p);
     rows.push([p.id, p.title, p.city, p.barangay, p.area, p.marketRate, p.declared, e.ratio.toFixed(2), e.status]);
@@ -675,7 +770,10 @@ document.addEventListener("keydown", (e) => {
 
 document.querySelectorAll('.brand[role="button"]').forEach((el) =>
   el.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      el.click();
+    }
   })
 );
 
@@ -683,7 +781,10 @@ function openFromHash() {
   const m = location.hash.match(/^#project-(.+)$/);
   if (!m) return;
   const p = STATE.projects.find((x) => x.id === decodeURIComponent(m[1]));
-  if (p) { showView("explorer"); setTimeout(() => openDrawer(p), 120); }
+  if (p) {
+    showView("explorer");
+    setTimeout(() => openDrawer(p), 120);
+  }
 }
 
 init().then(openFromHash);
