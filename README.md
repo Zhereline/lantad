@@ -162,5 +162,3 @@ The site is deployed on Vercel and GitHub Pages. Both update automatically when 
 
 - [Project notes](docs/notes.md)
 - [Dataset](data/land_projects.json)
-- [Dataset](data/land_projects.json)
-- [Database schema](supabase/migrations/second_pass_schema.sql)
